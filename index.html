@@ -548,6 +548,28 @@
     .price-grid div{border-right:0; border-bottom:1px solid var(--line-2); padding-right:0}
     .price-grid div:last-child{border-bottom:0}
   }
+
+  .cta-actions{display:flex; flex-direction:column; align-items:flex-end; gap:14px}
+  .qq-num{
+    font-size:30px; letter-spacing:.06em; color:var(--brass); line-height:1;
+    -webkit-user-select:all; user-select:all; padding:2px 0;
+  }
+  .qq-btns{display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end}
+  .copyqq{cursor:pointer; font-family:inherit}
+  #qqToast{
+    position:fixed; left:50%; bottom:64px; transform:translate(-50%, 14px);
+    background:var(--ink); color:var(--paper); font-size:13px; letter-spacing:.08em;
+    padding:13px 24px; border-radius:3px; z-index:200; opacity:0; pointer-events:none;
+    transition:opacity .3s ease, transform .3s ease; max-width:86vw; text-align:center;
+  }
+  #qqToast.show{opacity:1; transform:translate(-50%, 0)}
+  @media (max-width:1000px){
+    .cta-actions{align-items:flex-start}
+    .qq-btns{justify-content:flex-start}
+    .qq-num{font-size:26px}
+  }
+
+  .qq-hint{margin:0; font-size:11.5px; color:var(--muted); letter-spacing:.04em}
 </style>
 </head>
 <body>
@@ -882,10 +904,12 @@
         <p>说清用途、尺寸、时长和交稿时间；能做的我们接，不能做的也直说。</p>
       </div>
       <div class="cta-actions">
-        <a class="btn" href="tencent://AddContact/?fromId=45&amp;fromSubId=1&amp;subcmd=all&amp;uin=3416108164"><span>加 QQ 好友 · 3416108164</span></a>
-        <button class="btn btn-ghost copyqq" type="button" data-qq="3416108164"><span>复制 QQ 号</span></button>
-      </div>
-    </div>
+        <div class="qq-num" id="qqNum">3416108164</div>
+        <div class="qq-btns">
+          <button class="btn copyqq" type="button" data-qq="3416108164"><span>复制 QQ 号</span></button>
+        </div>
+        <p class="qq-hint">复制后打开 QQ，搜索这个号码添加</p>
+      </div></div>
   </div>
 </div>
 
@@ -898,84 +922,90 @@
 
 <script>
 (function(){
-  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  'use strict';
+  function $(sel){ return document.querySelector(sel); }
+  function $$(sel){ return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+  function safe(name, fn){ try { fn(); } catch(e){ console.warn('[module failed]', name, e); } }
 
-  // 滚动进度
-  var bar = document.getElementById('progress');
-  function onScroll(){
-    var h = document.documentElement.scrollHeight - window.innerHeight;
-    bar.style.width = (h > 0 ? (window.scrollY / h) * 100 : 0) + '%';
-  }
-  window.addEventListener('scroll', onScroll, {passive:true});
-  onScroll();
+  var reduce = false;
+  try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e){}
 
-  // 入场：按元素各自的延迟依次出现
-  var items = document.querySelectorAll('[data-anim], .rule-anim');
-  if(reduce || !('IntersectionObserver' in window)){
-    items.forEach(function(el){ el.classList.add('is-in'); });
-  } else {
+  // 1) 滚动进度条
+  safe('progress', function(){
+    var bar = document.getElementById('progress');
+    if(!bar) return;
+    function upd(){
+      var h = document.documentElement.scrollHeight - window.innerHeight;
+      bar.style.width = (h > 0 ? (window.scrollY / h) * 100 : 0) + '%';
+    }
+    window.addEventListener('scroll', upd, {passive:true});
+    upd();
+  });
+
+  // 2) 入场
+  safe('reveal', function(){
+    var items = $$('[data-anim], .rule-anim');
+    if(!items.length) return;
+    if(reduce || !('IntersectionObserver' in window)){
+      items.forEach(function(el){ el.classList.add('is-in'); });
+      return;
+    }
     var io = new IntersectionObserver(function(es){
       es.forEach(function(e){
         if(e.isIntersecting){ e.target.classList.add('is-in'); io.unobserve(e.target); }
       });
-    }, {threshold:.16, rootMargin:'0px 0px -8% 0px'});
+    }, {threshold:.14, rootMargin:'0px 0px -8% 0px'});
     items.forEach(function(el){ io.observe(el); });
-  }
+    setTimeout(function(){
+      $$('[data-anim]:not(.is-in)').forEach(function(el){ el.classList.add('is-in'); });
+    }, 1800);
+  });
 
-  // 兜底：万一观察器没触发，1.8 秒后全部显示
-  setTimeout(function(){
-    document.querySelectorAll('[data-anim]:not(.is-in)').forEach(function(el){ el.classList.add('is-in'); });
-  }, 1800);
-
-  // 数字滚动
-  var nums = document.querySelectorAll('[data-count]');
-  function runCount(el){
-    var target = parseInt(el.getAttribute('data-count'), 10) || 0;
-    el.innerHTML = fmt(0) + (el.getAttribute('data-suffix') || '');
-    var suffix = el.getAttribute('data-suffix') || '';
-    var start = null, dur = 900;
-    function step(ts){
-      if(!start) start = ts;
-      var p = Math.min((ts - start) / dur, 1);
-      var eased = 1 - Math.pow(1 - p, 3);
-      el.innerHTML = fmt(Math.round(target * eased)) + suffix;
-      if(p < 1) requestAnimationFrame(step);
+  // 3) 数字滚动
+  safe('counters', function(){
+    var nums = $$('[data-count]');
+    if(!nums.length) return;
+    function fmt(n){ return n === 0 ? '0' : (n < 10 ? '0' + n : String(n)); }
+    function run(el){
+      var target = parseInt(el.getAttribute('data-count'), 10) || 0;
+      var suffix = el.getAttribute('data-suffix') || '';
+      if(reduce){ el.innerHTML = fmt(target) + suffix; return; }
+      var t0 = null, dur = 900;
+      function step(ts){
+        if(!t0) t0 = ts;
+        var pr = Math.min((ts - t0) / dur, 1);
+        el.innerHTML = fmt(Math.round(target * (1 - Math.pow(1 - pr, 3)))) + suffix;
+        if(pr < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
     }
-    requestAnimationFrame(step);
-  }
-  function fmt(n){
-    if(n === 0) return '0';
-    return n < 10 ? '0' + n : String(n);
-  }
-  if(!reduce && 'IntersectionObserver' in window){
+    if(!('IntersectionObserver' in window)){ nums.forEach(run); return; }
     var io2 = new IntersectionObserver(function(es){
-      es.forEach(function(e){
-        if(e.isIntersecting){ runCount(e.target); io2.unobserve(e.target); }
-      });
-    }, {threshold:.6});
+      es.forEach(function(e){ if(e.isIntersecting){ run(e.target); io2.unobserve(e.target); } });
+    }, {threshold:.5});
     nums.forEach(function(el){ io2.observe(el); });
-  }
-})();
+  });
 
-  // ===== 开场幕 =====
-  (function(){
+  // 4) 开场幕
+  safe('curtain', function(){
     if(reduce) return;
     var c = document.createElement('div');
-    var LOGO = '<svg class="logomark" viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="14" width="34" height="34" rx="4" fill="none" stroke="currentColor" stroke-width="3.4"/><rect x="22" y="22" width="34" height="34" rx="4" fill="#F3EFE6" stroke="#A8763B" stroke-width="3.4"/><circle cx="39" cy="39" r="5" fill="#A8763B"/></svg>';
     c.className = 'curtain';
-    c.innerHTML = '<div class="curtain-inner">' + LOGO + '<span>轻 创 数 字 坊</span></div><i></i>';
+    c.innerHTML = '<div class="curtain-inner"><svg viewBox="0 0 64 64"><rect x="10" y="14" width="34" height="34" rx="4" fill="none" stroke="#101D19" stroke-width="3.4"/><rect x="22" y="22" width="34" height="34" rx="4" fill="#F3EFE6" stroke="#A8763B" stroke-width="3.4"/><circle cx="39" cy="39" r="5" fill="#A8763B"/></svg><span>轻 创 数 字 坊</span></div><i></i>';
     document.body.appendChild(c);
-    window.addEventListener('load', function(){
-      setTimeout(function(){ c.classList.add('done'); }, 420);
-      setTimeout(function(){ c.remove(); }, 1500);
-    });
-    setTimeout(function(){ if(document.body.contains(c)){ c.classList.add('done'); setTimeout(function(){ c.remove(); }, 1200); } }, 2600);
-  })();
+    function done(){
+      c.classList.add('done');
+      setTimeout(function(){ if(c.parentNode) c.parentNode.removeChild(c); }, 1200);
+    }
+    setTimeout(done, 500);
+    setTimeout(done, 2600);
+  });
 
-  // ===== 磁性按钮 =====
-  (function(){
-    if(reduce || window.matchMedia('(pointer:coarse)').matches) return;
-    document.querySelectorAll('.btn').forEach(function(btn){
+  // 5) 磁性按钮
+  safe('magnet', function(){
+    if(reduce) return;
+    if(window.matchMedia('(pointer:coarse)').matches) return;
+    $$('.btn').forEach(function(btn){
       btn.classList.add('magnet');
       btn.addEventListener('mousemove', function(e){
         var r = btn.getBoundingClientRect();
@@ -985,12 +1015,13 @@
       });
       btn.addEventListener('mouseleave', function(){ btn.style.transform = ''; });
     });
-  })();
+  });
 
-  // ===== 卡片倾斜 =====
-  (function(){
-    if(reduce || window.matchMedia('(pointer:coarse)').matches) return;
-    document.querySelectorAll('.ph, .who .pic').forEach(function(el){
+  // 6) 卡片倾斜
+  safe('tilt', function(){
+    if(reduce) return;
+    if(window.matchMedia('(pointer:coarse)').matches) return;
+    $$('.ph, .who .pic').forEach(function(el){
       el.addEventListener('mousemove', function(e){
         var r = el.getBoundingClientRect();
         var x = (e.clientX - r.left) / r.width - 0.5;
@@ -1003,12 +1034,12 @@
         el.style.transform = '';
       });
     });
-  })();
+  });
 
-  // ===== 首屏视差 =====
-  (function(){
+  // 7) 首屏视差
+  safe('parallax', function(){
     if(reduce) return;
-    var hero = document.querySelector('.hero');
+    var hero = $('.hero');
     if(!hero) return;
     var raf = null;
     function upd(){
@@ -1017,10 +1048,10 @@
       if(y < 900) hero.style.setProperty('--py', (y * 0.10).toFixed(1) + 'px');
     }
     window.addEventListener('scroll', function(){ if(!raf) raf = requestAnimationFrame(upd); }, {passive:true});
-  })();
+  });
 
-  // ===== 回到顶部 + 环形进度 =====
-  (function(){
+  // 8) 回到顶部
+  safe('toTop', function(){
     var btn = document.getElementById('toTop');
     if(!btn) return;
     var raf = null;
@@ -1032,29 +1063,33 @@
       if(window.scrollY > 700) btn.classList.add('show'); else btn.classList.remove('show');
     }
     window.addEventListener('scroll', function(){ if(!raf) raf = requestAnimationFrame(upd); }, {passive:true});
-    btn.addEventListener('click', function(){ window.scrollTo({top:0, behavior: reduce ? 'auto' : 'smooth'}); });
+    btn.addEventListener('click', function(){
+      try { window.scrollTo({top:0, behavior: reduce ? 'auto' : 'smooth'}); }
+      catch(e){ window.scrollTo(0,0); }
+    });
     upd();
-  })();
+  });
 
-  // ===== 导航高亮当前章节 =====
-  (function(){
-    var links = Array.prototype.slice.call(document.querySelectorAll('.nav-links a'));
+  // 9) 导航高亮
+  safe('navActive', function(){
+    var links = $$('.nav-links a');
+    if(!links.length) return;
     var secs = links.map(function(a){ return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
     if(!secs.length || !('IntersectionObserver' in window)) return;
-    var io3 = new IntersectionObserver(function(es){
+    var io = new IntersectionObserver(function(es){
       es.forEach(function(e){
         if(!e.isIntersecting) return;
         links.forEach(function(a){ a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id); });
       });
     }, {rootMargin:'-45% 0px -50% 0px'});
-    secs.forEach(function(sec){ io3.observe(sec); });
-  
+    secs.forEach(function(sec){ io.observe(sec); });
+  });
 
-  // ===== 章节导航高亮（静态链接由浏览器原生跳转）=====
-  (function(){
+  // 10) 右侧章节高亮
+  safe('dockActive', function(){
     var dock = document.getElementById('dock');
     if(!dock) return;
-    var links = Array.prototype.slice.call(dock.querySelectorAll('a'));
+    var links = $$('#dock a');
     var items = links.map(function(a){
       return { a: a, el: document.querySelector(a.getAttribute('href')) };
     }).filter(function(x){ return x.el; });
@@ -1068,69 +1103,59 @@
     var raf = null;
     window.addEventListener('scroll', function(){ if(!raf) raf = requestAnimationFrame(sync); }, {passive:true});
     sync();
-  })();
+  });
 
-  // ===== 复制 QQ 号 =====
-  (function(){
-    var btn = document.querySelector('.copyqq');
+  // 11) 复制 QQ 号（三级兜底，任何环境都能用）
+  safe('copyQQ', function(){
+    var btn = $('.copyqq');
+    var numEl = document.getElementById('qqNum');
     if(!btn) return;
+    var QQ = (btn.getAttribute('data-qq') || (numEl ? numEl.textContent : '')).replace(/\s/g, '');
+
     var toast = document.createElement('div');
     toast.id = 'qqToast';
-    toast.textContent = 'QQ 号已复制，打开 QQ 搜索添加';
+    toast.textContent = 'QQ 号已复制：' + QQ;
     document.body.appendChild(toast);
-    var t = null;
-    function show(){
+    var timer = null;
+    function pop(){
       toast.classList.add('show');
-      clearTimeout(t);
-      t = setTimeout(function(){ toast.classList.remove('show'); }, 2200);
+      clearTimeout(timer);
+      timer = setTimeout(function(){ toast.classList.remove('show'); }, 2400);
     }
-    btn.addEventListener('click', function(){
-      var num = btn.getAttribute('data-qq') || '';
+    function fallbackCopy(){
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = QQ;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;font-size:16px;';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, QQ.length);
+        var ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch(e){ return false; }
+    }
+    btn.addEventListener('click', function(ev){
+      ev.preventDefault();
+      if(fallbackCopy()){ pop(); return; }
       if(navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(num).then(show, function(){ fallback(num); });
-      } else { fallback(num); }
+        navigator.clipboard.writeText(QQ).then(pop, function(){
+          pop();
+          toast.textContent = '请长按号码手动复制：' + QQ;
+        });
+        return;
+      }
+      pop();
+      toast.textContent = '请长按号码手动复制：' + QQ;
     });
-    function fallback(num){
-      var ta = document.createElement('textarea');
-      ta.value = num; ta.style.position = 'fixed'; ta.style.opacity = '0';
-      document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); show(); } catch(e) { alert('QQ 号：' + num); }
-      document.body.removeChild(ta);
+
+    // 号码本身点一下也能复制
+    if(numEl){
+      numEl.addEventListener('click', function(){
+        if(fallbackCopy()) pop();
+      });
     }
-  })();
+  });
 })();
 </script>
-
-<button id="toTop" aria-label="回到顶部"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-
-<nav id="dock" aria-label="章节导航">
-  <a href="#pain"><span>现状</span><b></b></a>
-  <a href="#service"><span>服务</span><b></b></a>
-  <a href="#scene"><span>场景</span><b></b></a>
-  <a href="#resource"><span>资源</span><b></b></a>
-  <a href="#flow"><span>流程</span><b></b></a>
-  <a href="#workshop"><span>工坊</span><b></b></a>
-  <a href="#promise"><span>承诺</span><b></b></a>
-  <a href="#works"><span>作品</span><b></b></a>
-  <a href="#team"><span>团队</span><b></b></a>
-  <a href="#faq"><span>问答</span><b></b></a>
-  <a href="#contact"><span>联系</span><b></b></a>
-</nav>
-<details id="toc">
-  <summary aria-label="目录"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></summary>
-  <div class="toc-list">
-    <a href="#pain">现状</a>
-    <a href="#service">服务</a>
-    <a href="#scene">场景</a>
-    <a href="#resource">资源</a>
-    <a href="#flow">流程</a>
-    <a href="#workshop">工坊</a>
-    <a href="#promise">承诺</a>
-    <a href="#works">作品</a>
-    <a href="#team">团队</a>
-    <a href="#faq">问答</a>
-    <a href="#contact">联系</a>
-  </div>
-</details>
-</body>
-</html>
